@@ -72,8 +72,18 @@ jobs:
       - name: Verify container starts and passes /health check
         run: |
           docker run -d --name fhir-validator-smoke -p 8000:8000 fhir-payload-validator:latest
-          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
-            http://localhost:8000/health
+          for i in $(seq 1 15); do
+            if curl --fail --silent --show-error http://127.0.0.1:8000/health; then
+              echo ""
+              echo "Health check passed on attempt $i."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Container health check failed after 15 attempts."
+          docker ps -a
+          docker logs fhir-validator-smoke || true
+          exit 1
 
       - name: Stop and remove smoke-test container
         if: always()
