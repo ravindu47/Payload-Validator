@@ -50,6 +50,10 @@ jobs:
     needs: lint-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # GitHub Actions disallows `secrets` directly inside `if:` expressions (job or step level).
+    # Expose a boolean flag via `env` so Docker Hub steps are safely skipped when unconfigured.
+    env:
+      DOCKERHUB_CONFIGURED: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
 
     steps:
       - name: Checkout repository
@@ -77,19 +81,21 @@ jobs:
 
       # Optional Docker Hub push: executes only when repository secrets are configured.
       - name: Log in to Docker Hub (if credentials are configured)
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+        if: env.DOCKERHUB_CONFIGURED == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Tag and push image to Docker Hub (if credentials are configured)
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+        if: env.DOCKERHUB_CONFIGURED == 'true'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          docker tag fhir-payload-validator:latest ${{ secrets.DOCKERHUB_USERNAME }}/fhir-payload-validator:latest
-          docker tag fhir-payload-validator:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/fhir-payload-validator:${{ github.sha }}
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/fhir-payload-validator:latest
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/fhir-payload-validator:${{ github.sha }}
+          docker tag fhir-payload-validator:latest "$DOCKERHUB_USERNAME/fhir-payload-validator:latest"
+          docker tag "fhir-payload-validator:${{ github.sha }}" "$DOCKERHUB_USERNAME/fhir-payload-validator:${{ github.sha }}"
+          docker push "$DOCKERHUB_USERNAME/fhir-payload-validator:latest"
+          docker push "$DOCKERHUB_USERNAME/fhir-payload-validator:${{ github.sha }}"
 
   # ---------------------------------------------------------------------------
   # Stage 3 (Reference Pattern): Continuous Delivery vs. Continuous Deployment
